@@ -1,0 +1,49 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+// Set by the workflow: -PbuildNumber=<run number> -PappUrl=https://<owner>.github.io/<repo>/
+def buildNumber = (project.findProperty('buildNumber') ?: '1').toString().toInteger()
+def appUrl = (project.findProperty('appUrl') ?: '').toString()
+
+android {
+    namespace 'org.aircalc'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'org.aircalc.aircalculator'
+        minSdk 24
+        targetSdk 34          // 35 would force edge-to-edge on Android 15
+        versionCode buildNumber
+        versionName "1.${buildNumber}"
+        resValue 'string', 'app_url', appUrl
+    }
+
+    buildFeatures {
+        buildConfig true
+        resValues true
+    }
+
+    // The web app in ../docs is both the GitHub Pages site and the APK content.
+    sourceSets {
+        main {
+            assets.srcDirs = ['../docs']
+        }
+    }
+
+    // Release key comes from GitHub Secrets (see README); never stored in the repo.
+    signingConfigs {
+        release {
+            storeFile file(System.getenv('KEYSTORE_FILE') ?: 'release.jks')
+            storePassword System.getenv('KEYSTORE_PASSWORD')
+            keyAlias System.getenv('KEY_ALIAS')
+            keyPassword System.getenv('KEY_PASSWORD')
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+        }
+    }
+}

@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12141a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AirCalc">
+<title>Air Calculator</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root {
+    --bg: #12141a; --field: #242833; --accent: #338fdb; --text: #edf2f7; --value: #ccd9e6;
+    --dim: #8c99a8; --head: #73b8f2; --key: #2e333f; --key-sp: #1f232b; --warn: #f2a64d;
+    --unit: 38px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { display: flex; justify-content: center; overscroll-behavior: none; }
+  .app { width: 100%; max-width: 460px; height: 100vh; height: 100dvh; display: flex; flex-direction: column; gap: 10px;
+    padding: calc(env(safe-area-inset-top) + 6px) 12px calc(env(safe-area-inset-bottom) + 10px); }
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; }
+  .head { display: flex; justify-content: space-between; align-items: flex-end; height: 24px; margin-top: 4px;
+    font-size: 13px; font-weight: 700; letter-spacing: .06em; color: var(--head); }
+  .note { font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--warn); }
+  .row { display: grid; grid-template-columns: 1.25fr 1fr var(--unit) 1fr var(--unit); gap: 5px;
+    align-items: center; height: 40px; margin-top: 5px; }
+  .row.atm { height: 30px; }
+  .name { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .unit { font-size: 12px; color: var(--dim); }
+  .field { height: 100%; min-width: 0; padding: 0 6px; border: 2px solid var(--field); border-radius: 6px;
+    background: var(--field); color: var(--text); font: inherit; font-size: 16px; font-variant-numeric: tabular-nums;
+    text-align: right; white-space: nowrap; overflow: hidden; }
+  .field.active { border-color: var(--accent); }
+  .field.active.fresh { background: var(--accent); color: #fff; }
+  .val { padding-right: 8px; text-align: right; font-size: 16px; color: var(--value); font-variant-numeric: tabular-nums; }
+  .keys { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 52px; gap: 6px; }
+  .key { border: 0; border-radius: 8px; background: var(--key); color: var(--text); font: inherit; font-size: 22px;
+    touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  .key.sp { background: var(--key-sp); font-size: 21px; }
+  .key:active { background: var(--accent); }
+  button { cursor: pointer; outline: none; }
+  .banner { display: none; margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: #1d3550; font-size: 13px; }
+  .banner a { color: var(--head); font-weight: 600; }
+  .footer { display: flex; justify-content: center; margin: 12px 0 4px; }
+  .link { border: 0; background: none; padding: 6px; color: var(--dim); font: inherit; font-size: 13px; text-decoration: underline; }
+  .modal { position: fixed; inset: 0; z-index: 10; display: none; align-items: flex-end; justify-content: center;
+    background: rgba(0, 0, 0, .6); }
+  .modal.open { display: flex; }
+  .sheet { width: 100%; max-width: 460px; display: flex; flex-direction: column; gap: 10px; background: #1b1e26;
+    border-radius: 14px 14px 0 0; padding: 16px 14px calc(env(safe-area-inset-bottom) + 14px); }
+  .sheet h2 { margin: 0; font-size: 17px; }
+  .sheet textarea { width: 100%; min-height: 110px; resize: vertical; padding: 8px; border: 1px solid #3a4050;
+    border-radius: 8px; background: var(--field); color: var(--text); font: inherit; font-size: 16px; }
+  .sheet .ctx { max-height: 90px; overflow: auto; font-size: 11px; color: var(--dim); white-space: pre-wrap; }
+  .sheet .btns { display: flex; gap: 8px; }
+  .sheet .btns button { flex: 1; height: 44px; border: 0; border-radius: 8px; background: var(--key); color: var(--text);
+    font: inherit; font-size: 15px; }
+  .sheet .btns button.primary { background: var(--accent); color: #fff; }
+  @media (max-height: 720px) {
+    .keys { grid-auto-rows: 44px; }
+    .row { height: 36px; }
+    .row.atm { height: 26px; }
+  }
+</style>
+</head>
+<body ontouchstart="">
+<div class="app">
+  <div class="scroll" id="scroll">
+    <div class="banner" id="update">New app version available. <a id="updateLink" href="#">Download</a></div>
+    <div class="head">ALTITUDE</div>
+    <div class="row"><span class="name">Altitude</span>
+      <button class="field" data-key="alt_ft"></button><span class="unit">ft</span>
+      <button class="field" data-key="alt_m"></button><span class="unit">m</span></div>
+    <div class="row"><span class="name">ISA ΔT</span>
+      <button class="field" data-key="dT"></button><span class="unit">°C</span></div>
+
+    <div class="head">AIRSPEED</div>
+    <div class="row"><span class="name">TAS</span>
+      <button class="field" data-key="ktas"></button><span class="unit">kt</span>
+      <button class="field" data-key="tas"></button><span class="unit">m/s</span></div>
+    <div class="row"><span class="name">CAS</span>
+      <button class="field" data-key="kcas"></button><span class="unit">kt</span>
+      <button class="field" data-key="cas"></button><span class="unit">m/s</span></div>
+    <div class="row"><span class="name">EAS</span>
+      <button class="field" data-key="keas"></button><span class="unit">kt</span>
+      <button class="field" data-key="eas"></button><span class="unit">m/s</span></div>
+    <div class="row"><span class="name">Mach</span>
+      <button class="field" data-key="mach"></button></div>
+
+    <div class="head">ATMOSPHERE<span class="note" id="note"></span></div>
+    <div class="row atm"><span class="name">Pressure</span>
+      <span class="val" id="p_pa"></span><span class="unit">Pa</span>
+      <span class="val" id="p_inhg"></span><span class="unit">inHg</span></div>
+    <div class="row atm"><span class="name">Temperature</span>
+      <span class="val" id="t_k"></span><span class="unit">K</span>
+      <span class="val" id="t_c"></span><span class="unit">°C</span></div>
+    <div class="row atm"><span class="name">Density</span>
+      <span class="val" id="rho"></span><span class="unit">kg/m³</span></div>
+    <div class="row atm"><span class="name">Sound speed</span>
+      <span class="val" id="sos"></span><span class="unit">m/s</span></div>
+    <div class="footer"><button class="link" id="reportBtn">Report an issue</button></div>
+  </div>
+
+  <div class="keys">
+    <button class="key" data-k="7">7</button><button class="key" data-k="8">8</button>
+    <button class="key" data-k="9">9</button><button class="key sp" data-k="back">⌫</button>
+    <button class="key" data-k="4">4</button><button class="key" data-k="5">5</button>
+    <button class="key" data-k="6">6</button><button class="key sp" data-k="clear">C</button>
+    <button class="key" data-k="1">1</button><button class="key" data-k="2">2</button>
+    <button class="key" data-k="3">3</button><button class="key sp" data-k="up">▲</button>
+    <button class="key sp" data-k="sign">±</button><button class="key" data-k="0">0</button>
+    <button class="key" data-k=".">.</button><button class="key sp" data-k="down">▼</button>
+  </div>
+</div>
+
+<div class="modal" id="report">
+  <div class="sheet">
+    <h2>Report an issue</h2>
+    <textarea id="reportText" placeholder="What went wrong? (expected vs. shown value, steps…)"></textarea>
+    <div class="ctx" id="reportCtx"></div>
+    <div class="btns">
+      <button id="reportCancel">Cancel</button>
+      <button id="reportMail" class="primary">E-mail</button>
+      <button id="reportGh" class="primary">GitHub</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+/* ---------- Config ---------- */
+const REPORT_EMAIL = 'furkanmustafa.gedik@gmail.com';   // empty = no e-mail option
+const GITHUB_REPO_FALLBACK = '';   // 'owner/repo'; only used when not served from GitHub Pages
+
+// owner/repo from the GitHub Pages address (https://owner.github.io/repo/)
+const GH_REPO = (() => {
+  const host = location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i);
+  const seg = location.pathname.split('/')[1];
+  return host && seg ? `${host[1]}/${seg}` : GITHUB_REPO_FALLBACK;
+})();
+// Android shell adds "AirCalcApp/<build number>" to the user agent
+const APP_BUILD = (navigator.userAgent.match(/AirCalcApp\/(\d+)/) || [])[1] || null;
+
+/* ---------- ISA atmosphere and airspeed conversions ---------- */
+const AC = (() => {
+  const GAMMA = 1.4, R = 287.05287, G0 = 9.80665, P0 = 101325, T0 = 288.15;
+  const RHO0 = P0 / (R * T0);             // 1.225 kg/m3, EAS reference (independent of ISA offset)
+  const A0 = Math.sqrt(GAMMA * R * T0);   // 340.294 m/s
+  const LAPSE = 6.5e-3, T11 = 216.65, H_TROPO = 11000, H_MAX = 20000, G_RLT = G0 / (R * LAPSE);
+  const QC_P_SONIC = 0.89293;             // qc/p at M = 1
+
+  function atmosphere(alt, dT) {          // pressure altitude [m], ISA offset [K]
+    const h = Math.min(alt, H_MAX);
+    let tIsa, p;
+    if (h < H_TROPO) {
+      tIsa = T0 - LAPSE * h;
+      p = P0 * Math.pow(tIsa / T0, G_RLT);
+    } else {
+      tIsa = T11;
+      p = P0 * Math.pow(T11 / T0, G_RLT) * Math.exp(-G0 * (h - H_TROPO) / (R * T11));
+    }
+    const t = tIsa + dT;
+    if (!(t > 0)) throw new RangeError('T <= 0 K');
+    return { t, p, rho: p / (R * t), a: Math.sqrt(GAMMA * R * t) };
+  }
+
+  function qcRatio(m) {                   // qc/p: isentropic (M<=1), Rayleigh pitot (M>1)
+    const m2 = m * m;
+    if (m <= 1) return Math.pow(1 + (GAMMA - 1) / 2 * m2, GAMMA / (GAMMA - 1)) - 1;
+    return Math.pow((GAMMA + 1) / 2 * m2, GAMMA / (GAMMA - 1))
+         * Math.pow(1 + 2 * GAMMA / (GAMMA + 1) * (m2 - 1), 1 / (1 - GAMMA)) - 1;
+  }
+
+  function machFromQcRatio(x) {           // inverse (supersonic: curve fit)
+    if (x <= QC_P_SONIC) return Math.sqrt(2 / (GAMMA - 1) * (Math.pow(x + 1, (GAMMA - 1) / GAMMA) - 1));
+    return Math.sqrt(0.41726 + 0.7767 * x - 0.0989 / x);
+  }
+
+  const casToMach = (cas, p) => machFromQcRatio(qcRatio(cas / A0) * P0 / p);
+  const machToCas = (m, p) => machFromQcRatio(qcRatio(m) * p / P0) * A0;
+
+  function airspeeds(kind, v, p, rho, a) { // kind: tas|cas|eas [m/s] or mach
+    const sq = Math.sqrt(rho / RHO0);
+    const mach = kind === 'mach' ? v : kind === 'tas' ? v / a : kind === 'eas' ? v / sq / a : casToMach(v, p);
+    const tas = mach * a;
+    return { tas, cas: kind === 'cas' ? v : machToCas(mach, p), eas: tas * sq, mach };
+  }
+
+  return { atmosphere, airspeeds, H_MAX, KT: 1852 / 3600, FT: 0.3048, PA_TO_INHG: 1 / 3386.389 };
+})();
+
+/* ---------- UI ---------- */
+// key: [group, kind, SI factor, decimals] - order is also the ▲/▼ order
+const FIELDS = {
+  alt_ft: ['alt', null, AC.FT, 0], alt_m: ['alt', null, 1, 0], dT: ['dT', null, 1, null],
+  ktas: ['spd', 'tas', AC.KT, 0], tas: ['spd', 'tas', 1, 0],
+  kcas: ['spd', 'cas', AC.KT, 0], cas: ['spd', 'cas', 1, 0],
+  keas: ['spd', 'eas', AC.KT, 0], eas: ['spd', 'eas', 1, 0],
+  mach: ['spd', 'mach', 1, 3],
+};
+const ORDER = Object.keys(FIELDS);
+const MAX_LEN = 9;
+const isNum = s => /^-?(\d+\.?\d*|\.\d+)$/.test(s);
+
+function fmt(key, v) {
+  const d = FIELDS[key][3];
+  let s = d === null ? String(+v.toPrecision(6)) : v.toFixed(d);
+  return /^-0(\.0*)?$/.test(s) ? s.slice(1) : s;           // no "-0"
+}
+
+const els = {};
+const $ = id => document.getElementById(id);
+const reportEl = $('report');
+// Sources: last edited altitude field and speed field; everything else is derived from them.
+let altM = 0, dT = 0, altKey = 'alt_ft', spdKey = 'ktas', spd = ['tas', 0];
+let active = null, fresh = false;
+const values = {};
+
+function recompute(all) {
+  const keep = all ? new Set() : new Set([altKey, 'dT', spdKey]);
+  Object.assign(values, { alt_ft: altM / AC.FT, alt_m: altM, dT });
+  let atm, s, ok;
+  try {
+    atm = AC.atmosphere(altM, dT);
+    s = AC.airspeeds(spd[0], spd[1], atm.p, atm.rho, atm.a);
+    ok = [s.tas, s.cas, s.eas, s.mach].every(Number.isFinite);
+  } catch (e) { ok = false; }
+  if (ok) Object.assign(values, {
+    ktas: s.tas / AC.KT, tas: s.tas, kcas: s.cas / AC.KT, cas: s.cas,
+    keas: s.eas / AC.KT, eas: s.eas, mach: s.mach });
+
+  for (const key of ORDER) {
+    if (!keep.has(key)) els[key].textContent = (!ok && FIELDS[key][0] === 'spd') ? '—' : fmt(key, values[key]);
+  }
+  const atmText = ok
+    ? [atm.p.toFixed(0), (atm.p * AC.PA_TO_INHG).toFixed(2), atm.t.toFixed(1), (atm.t - 273.15).toFixed(1),
+       atm.rho.toFixed(4), atm.a.toFixed(1)]
+    : Array(6).fill('—');
+  ['p_pa', 'p_inhg', 't_k', 't_c', 'rho', 'sos'].forEach((id, i) => { $(id).textContent = atmText[i]; });
+  $('note').textContent = !ok ? 'T ≤ 0 K: check ΔT' : altM > AC.H_MAX ? 'model limit: 20 000 m' : '';
+}
+
+function edit(key, text) {
+  if (!isNum(text)) return;
+  const v = Number(text), [group, kind, factor] = FIELDS[key];
+  if (group === 'alt') { altM = v * factor; altKey = key; }
+  else if (group === 'dT') dT = v;
+  else { spd = [kind, v * factor]; spdKey = key; }
+  recompute(false);
+}
+
+function select(key) {
+  if (active) {
+    const w = els[active];
+    w.classList.remove('active', 'fresh');
+    if (!isNum(w.textContent)) w.textContent = fmt(active, values[active]);   // left empty/invalid -> restore
+  }
+  active = key; fresh = true;
+  els[key].classList.add('active', 'fresh');
+  els[key].scrollIntoView({ block: 'nearest' });
+}
+
+function press(k) {
+  if (!active) return;
+  if (k === 'up' || k === 'down') {
+    const i = ORDER.indexOf(active) + (k === 'down' ? 1 : -1);
+    select(ORDER[(i + ORDER.length) % ORDER.length]);
+    return;
+  }
+  const w = els[active];
+  let t = w.textContent === '—' ? '' : w.textContent;
+  if (k === 'back') t = t.slice(0, -1);
+  else if (k === 'clear') t = '';
+  else if (k === 'sign') {
+    if (FIELDS[active][0] === 'spd') return;
+    t = t.startsWith('-') ? t.slice(1) : '-' + t;
+  } else {                                                   // digit or '.'
+    if (fresh) t = '';
+    if (k === '.') {
+      if (t.includes('.')) return;
+      if (t === '' || t === '-') t += '0';
+    } else if (t === '0' || t === '-0') t = t.slice(0, -1);
+    if (t.length >= MAX_LEN) return;
+    t += k;
+  }
+  fresh = false;
+  w.classList.remove('fresh');
+  w.textContent = t;
+  edit(active, t);
+}
+
+document.querySelectorAll('.field').forEach(b => {
+  els[b.dataset.key] = b;
+  b.addEventListener('mousedown', e => e.preventDefault());     // keep focus off buttons
+  b.addEventListener('click', () => select(b.dataset.key));
+});
+document.querySelectorAll('.key').forEach(b => {
+  b.addEventListener('mousedown', e => e.preventDefault());
+  b.addEventListener('click', () => press(b.dataset.k));
+});
+document.addEventListener('keydown', e => {                     // hardware keyboard
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (reportEl.classList.contains('open')) return;              // typing in the report box
+  const map = { Backspace: 'back', Delete: 'clear', ArrowUp: 'up', ArrowDown: 'down', Enter: 'down',
+                Tab: e.shiftKey ? 'up' : 'down', '-': 'sign', ',': '.' };
+  const k = /^[0-9.]$/.test(e.key) ? e.key : map[e.key];
+  if (!k) return;
+  e.preventDefault();
+  press(k);
+});
+
+/* ---------- External links, issue reports, app update check ---------- */
+function openExternal(url) {
+  if (APP_BUILD || url.startsWith('mailto:')) location.href = url;   // Android shell opens it outside the app
+  else window.open(url, '_blank', 'noopener');
+}
+
+function reportContext() {
+  const v = k => `${k}=${els[k].textContent}`;
+  return [
+    `App: ${APP_BUILD ? 'Android build ' + APP_BUILD : 'Web'}`,
+    `Inputs: ${v(altKey)}, ${v('dT')}, ${v(spdKey)}`,
+    `Device: ${navigator.userAgent}`,
+  ].join('\n');
+}
+
+function reportParts() {
+  const text = $('reportText').value.trim();
+  const title = (text.split('\n')[0] || 'Issue report').slice(0, 70);
+  return { title, body: `${text || '(no description)'}\n\n---\n${reportContext()}` };
+}
+
+function closeReport() { reportEl.classList.remove('open'); }
+
+$('reportBtn').addEventListener('click', () => {
+  $('reportCtx').textContent = reportContext();
+  reportEl.classList.add('open');
+  $('reportText').focus();
+});
+$('reportCancel').addEventListener('click', closeReport);
+reportEl.addEventListener('click', e => { if (e.target === reportEl) closeReport(); });
+$('reportGh').addEventListener('click', () => {
+  const r = reportParts();
+  openExternal(`https://github.com/${GH_REPO}/issues/new?title=${encodeURIComponent(r.title)}`
+             + `&body=${encodeURIComponent(r.body)}`);
+  $('reportText').value = ''; closeReport();
+});
+$('reportMail').addEventListener('click', () => {
+  const r = reportParts();
+  openExternal(`mailto:${REPORT_EMAIL}?subject=${encodeURIComponent('Air Calculator: ' + r.title)}`
+             + `&body=${encodeURIComponent(r.body)}`);
+  $('reportText').value = ''; closeReport();
+});
+if (!REPORT_EMAIL) $('reportMail').style.display = 'none';
+if (!GH_REPO) $('reportGh').style.display = 'none';
+if (!REPORT_EMAIL && !GH_REPO) $('reportBtn').style.display = 'none';
+
+// Android shell only: compare its build number with the latest GitHub release (tag "v<build>")
+if (APP_BUILD && GH_REPO) {
+  fetch(`https://api.github.com/repos/${GH_REPO}/releases/latest`)
+    .then(r => (r.ok ? r.json() : null))
+    .then(j => {
+      const latest = j ? parseInt(String(j.tag_name).replace(/\D/g, ''), 10) : 0;
+      if (latest > Number(APP_BUILD)) {
+        $('updateLink').href = `https://github.com/${GH_REPO}/releases/latest/download/AirCalculator.apk`;
+        $('update').style.display = 'block';
+      }
+    })
+    .catch(() => {});
+}
+$('updateLink').addEventListener('click', e => { e.preventDefault(); openExternal(e.currentTarget.href); });
+
+recompute(true);
+select('alt_ft');
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
